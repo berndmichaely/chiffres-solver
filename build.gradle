@@ -5,8 +5,11 @@ plugins {
 }
 
 wrapper {
-	gradleVersion = '9.9.3'
+	gradleVersion = '9.9.4'
 }
+
+import de.bernd_michaely.gradle.svn.SvnRevisionInfo
+import de.bernd_michaely.gradle.svn.SvnVersionValueSource
 
 final def javaLangVersion = JavaLanguageVersion.of(25)
 final def jvmVendor = JvmVendorSpec.ADOPTIUM
@@ -31,56 +34,23 @@ final String propReadSvnRevision = 'jchiffresfx.isReadingSvnRevision'
 ext.isReadingSvnRevision = project.hasProperty(propReadSvnRevision) ? Boolean.valueOf(project.getProperty(propReadSvnRevision)) : false
 logger.lifecycle "-> Getting semantic version build number from subversion revision (user property »${propReadSvnRevision}«) : " + isReadingSvnRevision
 
-def String readSvnRevision()
-{
-	def svnRev = ''
+def readSvnRevision = {
 	if (isReadingSvnRevision) {
-		final def process = [ 'svn', 'info', '--show-item', 'repos-root-url', '--no-newline' ].execute(null, projectDir)
-		if (process.waitFor()) {
-			logger.lifecycle "   -> Can't get subversion revision"
+		final var svnVersionProvider = providers.of(SvnVersionValueSource.class) {}
+		final var svnRevisionInfo = svnVersionProvider.get()
+		final String url = svnRevisionInfo.remoteUrl()
+		final String headRev = svnRevisionInfo.headRevision()
+		if (headRev) {
+			logger.lifecycle "-> Getting Subversion HEAD revision from »${url}« : »${headRev}«"
+		} else {
+			logger.lifecycle "-> Can't access »${url}« => falling back to read local working copy revision : »${svnRevisionInfo.workingCopyRevision()}«"
 		}
-		else {
-			final boolean isolateNumericBuildParts = false
-			final String urlSvnRepos = process.text.trim()
-			logger.lifecycle "   Reading subversion revision (repos-root-url: »${urlSvnRepos}«)"
-			final def process2 = [ 'svn', 'info', '--show-item', 'revision', '--no-newline', urlSvnRepos ].execute()
-			if (process2.waitFor()) {
-				logger.lifecycle "   -> Can't get head revision from subversion server" +
-				        " -> falling back to reading local working copy revision"
-				final def process3 = [ 'svnversion', '-n' ].execute(null, projectDir)
-				if (process3.waitFor()) {
-					logger.lifecycle " -> Can't get subversion revision"
-					svnRev = ''
-				}
-				else {
-					svnRev = process3.text.trim()
-					if (svnRev) {
-						// create valid semantic version build-nr:
-						svnRev = 'r' + svnRev.replaceAll('[^0-9a-zA-Z]+' , '.')
-						svnRev = svnRev.endsWith('.') ? svnRev.substring(0, n-1) : svnRev
-						if (isolateNumericBuildParts) {
-							final int n = svnRev.length()
-							final def s = new StringBuilder();
-							final def p = ~/([a-zA-Z][0-9])|([0-9][a-zA-Z])/
-							for (int i = 1; i < n; i++) {
-								s.append(svnRev.substring(i-1, i))
-								if (svnRev.substring(i-1, i+1) ==~ p) s.append('.')
-							}
-							svnRev = s.append(svnRev.substring(n-1, n)).toString()
-						}
-					}
-				}
-			} else {
-				svnRev = process2.text.trim()
-				svnRev = (isolateNumericBuildParts ? 'r.' : 'r') + ((svnRev as Integer) + 1)
-			}
-			logger.lifecycle "   -> subversion revision is »${svnRev}«"
-		}
+		svnRevisionInfo.getSemanticVersionBuildIdentifier()
 	}
-	return svnRev
+	else return ''
 }
 
-final String versionBase = '4.0.1'
+final String versionBase = '4.0.2'
 
 final String build_nr = readSvnRevision()
 final String semVer = build_nr ? "${versionBase}+${build_nr}" : versionBase
@@ -94,8 +64,6 @@ allprojects {
 	group = 'de.bernd_michaely'
 	version = semVer
 	
-	ext.versionJUnit = '6.1.3'
-	
 	repositories {
 		mavenCentral()
 		//mavenLocal()
@@ -104,7 +72,7 @@ allprojects {
 	if ((project == rootProject) || name.endsWith('-fx')) {
 		apply plugin: 'org.openjfx.javafxplugin'
 		javafx {
-			version = '27.0.1.1'
+			version = rootProject.libs.versions.javafx.get()
 		}
 		logger.lifecycle "-> Applying JavaFX ${javafx.version} plugin to project »$path«"
 	}
@@ -117,7 +85,7 @@ logger.lifecycle "Test-Compile -> Debug-Level : ${compileTestJava.options.debug}
 logger.lifecycle "Modularity enabled          : ${java.modularity.inferModulePath.get()}"
 logger.lifecycle "==> Root project »$name ($version)«"
 logger.lifecycle " -> Base dir is »${file('.')}«"
-logger.lifecycle " -> Using »JUnit         ${versionJUnit}«"
+logger.lifecycle " -> Using »JUnit         ${libs.junit.jupiter.get().version}«"
 logger.lifecycle " -> Included child projects : »${childProjects.keySet()}«"
 logger.lifecycle " -> Maven coordinates »${group}:${name}:${version}«"
 
@@ -149,8 +117,8 @@ dependencies {
 }
 
 task writeSemVer {
-	description "Write application semantic version to resource file »${fileSemVer}«"
-	group processResources.group
+	description = "Write application semantic version to resource file »${fileSemVer}«"
+	group = processResources.group
 	doFirst {
 		if (isReadingSvnRevision) {
 			final def process = [ 'svn', 'status' ].execute(null, projectDir)
@@ -166,8 +134,8 @@ def String toShieldParam(String text) {
 }
 
 task getVersionShield {
-	description "Generate a version shield by accessing shields.io and write it to file »${fileVersionShield}«"
-	group javadoc.group
+	description = "Generate a version shield by accessing shields.io and write it to file »${fileVersionShield}«"
+	group = javadoc.group
 	doLast {
 		final String label = toShieldParam(project.name)
 		final String message = toShieldParam(project.version - ~'\\+.*$' - ~'-snapshot$')

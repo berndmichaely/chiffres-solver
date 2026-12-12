@@ -1,0 +1,20 @@
+plugins {
+	id 'java-gradle-plugin'
+}
+
+dependencies {
+	testImplementation libs.assertj.core
+}
+	
+testing {
+	suites {
+		test {
+			useJUnitJupiter(libs.junit.jupiter.get().version)
+		}
+	}
+}
+
+repositories {
+	mavenCentral()
+}
+

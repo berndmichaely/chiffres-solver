@@ -1,5 +1,9 @@
 # ChangeLog of chiffres-solver (JChiffresFX)
 
+## v4.0.2
+
+*   This is a maintenance release.
+
 ## v4.0.1
 
 *   This is a maintenance release.

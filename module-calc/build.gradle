@@ -2,16 +2,22 @@ plugins {
 	id 'java-library'
 }
 
+dependencies {
+	testImplementation libs.assertj.core
+}
+
+testing {
+	suites {
+		test {
+			useJUnitJupiter(libs.junit.jupiter.get().version)
+		}
+	}
+}
+
 test {
 	useJUnitPlatform {
 		excludeTags 'LongRunningTest'
 	}
-}
-
-dependencies {
-	testImplementation "org.junit.jupiter:junit-jupiter-api:${versionJUnit}"
-	testImplementation "org.junit.jupiter:junit-jupiter-params:${versionJUnit}"
-	testRuntimeOnly "org.junit.jupiter:junit-jupiter-engine:${versionJUnit}"
 }
 
 tasks.named('test') {
